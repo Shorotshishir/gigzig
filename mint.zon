@@ -1,0 +1,6 @@
+.{
+    .width = 75,
+    .indent = 4,
+    .ignore = .{},
+    .expand_parameters = false,
+}
