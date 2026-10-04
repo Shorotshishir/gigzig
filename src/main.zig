@@ -263,16 +263,17 @@ fn getGitignoreFromArchive(
     full_path,
     .{ .iterate = false },
   );
-  const file = try root.createFile(io, "gitignore2.tar.gz", .{});
-  var file_exists = false;
-  root.access(io, "gitignore2.tar.gz", .{ .read = false }) catch |err| {
-    switch (err) {
-      error.FileNotFound => file_exists = false,
-      else => return err,
-    }
+  const cached = root.openFile(io, "gitignore2.tar.gz", .{}) catch |err| switch (err) {
+    error.FileNotFound => null,
+    else => return err,
   };
+  var needs_download = true;
+  if (cached) |archive| {
+    defer archive.close(io);
+    needs_download = (try archive.stat(io)).size == 0;
+  }
 
-  if (!file_exists) {
+  if (needs_download) {
     // download if needed
     var buf: [256]u8 = undefined;
     const user: []const u8 = "Shorotshishir";
@@ -305,14 +306,41 @@ fn getGitignoreFromArchive(
 
     if (response.status == .ok) {
       std.log.info("File downloaded successfully via client.fetch!", .{});
+      const file = try root.createFile(io, "gitignore2.tar.gz", .{});
+      defer file.close(io);
       try file.writeStreamingAll(io, response_body.written());
       std.debug.print("File Written!\n", .{});
       std.debug.print("Request completed successfully!\n", .{});
     } else {
       std.log.err("HTTP error status: {}", .{response.status});
+      return error.DownloadFailed;
     }
   }
-  
-  std.debug.print("we are extracting ignore for {s}", .{key});
-  
+  const archive = try root.openFile(io, "gitignore2.tar.gz", .{});
+  defer archive.close(io);
+  var archive_buf: [4096]u8 = undefined;
+  var archive_reader = archive.reader(io, &archive_buf);
+  var window: [std.compress.flate.max_window_len]u8 = undefined;
+  var gzip = std.compress.flate.Decompress.init(&archive_reader.interface, .gzip, &window);
+  var name_buf: [std.fs.max_path_bytes]u8 = undefined;
+  var link_buf: [std.fs.max_path_bytes]u8 = undefined;
+  var entries = std.tar.Iterator.init(&gzip.reader, .{
+    .file_name_buffer = &name_buf,
+    .link_name_buffer = &link_buf,
+  });
+  const decoded_key = std.Uri.percentDecodeInPlace(try arena.dupe(u8, key));
+  const wanted = try std.fmt.allocPrint(arena, "gitignore-master/{s}.gitignore", .{decoded_key});
+  while (try entries.next()) |entry| {
+    if (entry.kind != .file or !std.mem.eql(u8, entry.name, wanted)) continue;
+    var contents = std.Io.Writer.Allocating.init(arena);
+    defer contents.deinit();
+    try entries.streamRemaining(entry, &contents.writer);
+    const output = try std.Io.Dir.cwd().createFile(io, ".gitignore2", .{});
+    defer output.close(io);
+    try output.writeStreamingAll(io, contents.written());
+    std.debug.print("Wrote .gitignore2 from {s}\n", .{entry.name});
+    return;
+  }
+  std.debug.print("No template found for {s}\n", .{decoded_key});
+  return error.GitignoreNotFound;
 }
