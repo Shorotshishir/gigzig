@@ -7,6 +7,8 @@ const std = @import("std");
 // build runner to parallelize the build automatically (and the cache system to
 // know when a step doesn't need to be re-run).
 pub fn build(b: *std.Build) void {
+    // importing zig.build.zon
+    const zon = @import("build.zig.zon");
     // Standard target options allow the person running `zig build` to choose
     // what target to build for. Here we do not override the defaults, which
     // means any target is allowed, and the default is native. Other options
@@ -29,18 +31,21 @@ pub fn build(b: *std.Build) void {
     // to our consumers. We must give it a name because a Zig package can expose
     // multiple modules and consumers will need to be able to specify which
     // module they want to access.
-    const mod = b.addModule("gig", .{
-        // The root source file is the "entry point" of this module. Users of
-        // this module will only be able to access public declarations contained
-        // in this file, which means that if you have declarations that you
-        // intend to expose to consumers that were defined in other files part
-        // of this module, you will have to make sure to re-export them from
-        // the root file.
-        .root_source_file = b.path("src/root.zig"),
-        // Later on we'll use this module as the root module of a test executable
-        // which requires us to specify a target.
-        .target = target,
-    });
+    const mod = b.addModule(
+        "gig",
+        .{
+            // The root source file is the "entry point" of this module. Users of
+            // this module will only be able to access public declarations contained
+            // in this file, which means that if you have declarations that you
+            // intend to expose to consumers that were defined in other files part
+            // of this module, you will have to make sure to re-export them from
+            // the root file.
+            .root_source_file = b.path("src/root.zig"),
+            // Later on we'll use this module as the root module of a test executable
+            // which requires us to specify a target.
+            .target = target,
+        },
+    );
 
     // Here we define an executable. An executable needs to have a root module
     // which needs to expose a `main` function. While we could add a main function
@@ -58,31 +63,39 @@ pub fn build(b: *std.Build) void {
     //
     // If neither case applies to you, feel free to delete the declaration you
     // don't need and to put everything under a single module.
-    const exe = b.addExecutable(.{
-        .name = "gig",
-        .root_module = b.createModule(.{
-            // b.createModule defines a new module just like b.addModule but,
-            // unlike b.addModule, it does not expose the module to consumers of
-            // this package, which is why in this case we don't have to give it a name.
-            .root_source_file = b.path("src/main.zig"),
-            // Target and optimization levels must be explicitly wired in when
-            // defining an executable or library (in the root module), and you
-            // can also hardcode a specific target for an executable or library
-            // definition if desireable (e.g. firmware for embedded devices).
-            .target = target,
-            .optimize = optimize,
-            // List of modules available for import in source files part of the
-            // root module.
-            .imports = &.{
-                // Here "gig" is the name you will use in your source code to
-                // import this module (e.g. `@import("gig")`). The name is
-                // repeated because you are allowed to rename your imports, which
-                // can be extremely useful in case of collisions (which can happen
-                // importing modules from different packages).
-                .{ .name = "gig", .module = mod },
-            },
-        }),
-    });
+    const exe = b.addExecutable(
+        .{
+            .name = "gig",
+            .root_module = b.createModule(
+                .{
+                    // b.createModule defines a new module just like b.addModule but,
+                    // unlike b.addModule, it does not expose the module to consumers of
+                    // this package, which is why in this case we don't have to give it a name.
+                    .root_source_file = b.path("src/main.zig"),
+                    // Target and optimization levels must be explicitly wired in when
+                    // defining an executable or library (in the root module), and you
+                    // can also hardcode a specific target for an executable or library
+                    // definition if desireable (e.g. firmware for embedded devices).
+                    .target = target,
+                    .optimize = optimize,
+                    // List of modules available for import in source files part of the
+                    // root module.
+                    .imports = &.{
+                        // Here "gig" is the name you will use in your source code to
+                        // import this module (e.g. `@import("gig")`). The name is
+                        // repeated because you are allowed to rename your imports, which
+                        // can be extremely useful in case of collisions (which can happen
+                        // importing modules from different packages).
+                        .{ .name = "gig", .module = mod },
+                    },
+                },
+            ),
+        },
+    );
+
+    const options = b.addOptions();
+    options.addOption([]const u8, "version", zon.version);
+    exe.root_module.addOptions("config", options);
     exe.root_module.strip = true;
     // This declares intent for the executable to be installed into the
     // install prefix when running `zig build` (i.e. when executing the default
@@ -119,9 +132,7 @@ pub fn build(b: *std.Build) void {
     // Creates an executable that will run `test` blocks from the provided module.
     // Here `mod` needs to define a target, which is why earlier we made sure to
     // set the releative field.
-    const mod_tests = b.addTest(.{
-        .root_module = mod,
-    });
+    const mod_tests = b.addTest(.{ .root_module = mod });
 
     // A run step that will run the test executable.
     const run_mod_tests = b.addRunArtifact(mod_tests);
@@ -129,9 +140,7 @@ pub fn build(b: *std.Build) void {
     // Creates an executable that will run `test` blocks from the executable's
     // root module. Note that test executables only test one module at a time,
     // hence why we have to create two separate ones.
-    const exe_tests = b.addTest(.{
-        .root_module = exe.root_module,
-    });
+    const exe_tests = b.addTest(.{ .root_module = exe.root_module });
 
     // A run step that will run the second test executable.
     const run_exe_tests = b.addRunArtifact(exe_tests);

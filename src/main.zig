@@ -1,7 +1,8 @@
 const std = @import("std");
 const http = std.http;
-const builtin = @import("builtin");
 const log = std.log.scoped(.gig);
+const builtin = @import("builtin");
+const config = @import("config");
 
 const ah = @import("autohashmap.zig");
 const cache_name = ".gig";
@@ -17,18 +18,35 @@ pub fn main(init: std.process.Init) !void {
         return;
     }
 
-    if (std.mem.eql(u8, args[1], "help")) {
+    if (
+        std.mem.eql(u8, args[1], "--help")
+            or std.mem.eql(u8, args[1], "-h")
+    ) {
         showHelp();
         return;
     }
 
-    if (std.mem.eql(u8, args[1], "clean")) {
+    if (
+        std.mem.eql(u8, args[1], "--clean")
+            or std.mem.eql(u8, args[1], "-c")
+    ) {
         try doCleanup(init.environ_map, init.io);
         return;
     }
 
-    if (std.mem.eql(u8, args[1], "sync")) {
+    if (
+        std.mem.eql(u8, args[1], "--sync")
+            or std.mem.eql(u8, args[1], "-s")
+    ) {
         try doSync(init.environ_map, arena, init.io);
+        return;
+    }
+
+    if (
+        std.mem.eql(u8, args[1], "--version")
+            or std.mem.eql(u8, args[1], "-v")
+    ) {
+        try showVersion();
         return;
     }
 
@@ -39,8 +57,12 @@ pub fn main(init: std.process.Init) !void {
         log.info("Getting {s} gitignore...\n", .{key});
         try getGitignoreFromArchive(key, init.environ_map, arena, init.io);
     } else {
-        log.info("Language {s} not found", .{args[1]});
+        log.info("Language {s} not found\n", .{args[1]});
     }
+}
+
+fn showVersion() !void {
+    log.info("gig {s}\n", .{config.version});
 }
 
 fn doCleanup(env_map: *std.process.Environ.Map, io: std.Io) !void {
@@ -52,7 +74,7 @@ fn doCleanup(env_map: *std.process.Environ.Map, io: std.Io) !void {
             error.FileBusy => {},
             else => return err,
         };
-    log.info("cleaned : {s}", .{cache_name});
+    log.info("cleaned : {s}\n", .{cache_name});
 }
 
 fn openHomeDir(env_map: *std.process.Environ.Map, io: std.Io) !std.Io.Dir {
@@ -76,7 +98,7 @@ fn doSync(
 }
 
 fn showHelp() void {
-    log.info("Showing Help", .{});
+    log.info("Showing Help\n", .{});
 }
 
 fn getGitignoreFromArchive(
@@ -129,13 +151,13 @@ fn ensureArchive(
         },
     );
     if (response.status != .ok) {
-        log.err("HTTP error status: {}", .{response.status});
+        log.err("HTTP error status: {}\n", .{response.status});
         return error.DownloadFailed;
     }
     const file = try root.createFile(io, archive_name, .{});
     defer file.close(io);
     try file.writeStreamingAll(io, response_body.written());
-    log.info("Downloading anew!!!", .{});
+    log.info("Downloading anew!!!\n", .{});
 }
 
 fn extractTemplate(
