@@ -15,6 +15,21 @@ const archive_name = "gitignore.tar.gz";
 const archive_url = "https://github.com/Shorotshishir/gitignore/archive/refs/heads/master.tar.gz";
 const output_name = ".gitignore";
 
+const help_text =
+\\
+\\Usage: gig [OPTION]
+\\
+\\Options:
+\\  -h, --help      show this message
+\\  -v, --version   show app version
+\\  -s, --sync      sync local gig cache to latest; if no local , downloads
+\\  -c, --clean     clean gig cache dir
+\\  <language-name> create gitignore file for that language
+\\
+\\Example:
+\\  gig zig         creates gitignore for zig project
+;
+
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
@@ -94,7 +109,7 @@ fn doSync(
 }
 
 fn showHelp() void {
-    log.info("Showing Help\n", .{});
+    log.info("{s}\n", .{help_text});
 }
 
 fn getGitignoreFromArchive(
