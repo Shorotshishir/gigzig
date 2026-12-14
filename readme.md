@@ -5,4 +5,4 @@ Depends on a fork of the `github/gitignore` directory.
 
 ## tech 
 
-language : zig (0.15.2)
+language : zig (0.16.0)
