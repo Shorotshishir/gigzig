@@ -16,25 +16,36 @@ const archive_url = "https://github.com/Shorotshishir/gitignore/archive/refs/hea
 const output_name = ".gitignore";
 
 const help_text =
+\\Usage:
+\\  gig <template> [-f | --force]
+\\  gig [-h | --help]
+\\  gig -v | --version
+\\  gig -s | --sync
+\\  gig -c | --clean
 \\
-\\Usage: gig [OPTION]
+\\A template run skips writing if .gitignore already exists, even if
+\\the file is empty. Use -f after the template name to replace it.
 \\
 \\Options:
-\\  -h, --help      show this message
-\\  -v, --version   show app version
-\\  -s, --sync      sync local gig cache to latest; if no local , downloads
-\\  -c, --clean     clean gig cache dir
-\\  <language-name> create gitignore file for that language
+\\  -f, --force    Replace an existing .gitignore.
+\\  -h, --help     Show this help.
+\\  -v, --version  Show the installed version.
+\\  -s, --sync     Download templates if the cache is missing or empty.
+\\  -c, --clean    Remove the local template cache.
 \\
-\\Example:
-\\  gig zig         creates gitignore for zig project
+\\Examples:
+\\  gig zig        Create a .gitignore for a Zig project.
+\\  gig zig -f     Replace it with the Zig template.
+\\
+\\gig downloads the template archive automatically when needed.
+\\Once cached, templates can be used offline.
 ;
 
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
     if (args.len < 2) {
-        showHelp();
+        try showHelp(init.io);
         return;
     }
 
@@ -42,7 +53,7 @@ pub fn main(init: std.process.Init) !void {
         std.mem.eql(u8, args[1], "--help")
             or std.mem.eql(u8, args[1], "-h")
     ) {
-        showHelp();
+        try showHelp(init.io);
         return;
     }
 
@@ -72,12 +83,41 @@ pub fn main(init: std.process.Init) !void {
 
     var automap = try ah.createLanguageMap(arena);
     defer automap.deinit();
-
+    var force = false;
     if (automap.get(args[1])) |key| {
+        // check if .gitignore exists
+        if (args.len > 2) {
+            if (
+                std.mem.eql(u8, args[2], "--force")
+                    or std.mem.eql(u8, args[2], "-f")
+            ) {
+                force = true;
+            }
+        }
+        if (doesGitignoreExist(init.io) and !force) {
+            log.warn(
+                "gitignore exists, use `gig {s} -f` to override existing",
+                .{args[1]},
+            );
+            return;
+        }
         log.info("Getting {s} gitignore...\n", .{key});
         try getGitignoreFromArchive(key, init.environ_map, arena, init.io);
     } else {
         log.info("Language {s} not found\n", .{args[1]});
+    }
+}
+
+fn doesGitignoreExist(io: std.Io) bool {
+    const f = std.Io.Dir.cwd().openFile(io, ".gitignore", .{})
+        catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => return true,
+        };
+    if (f != null) {
+        return true;
+    } else {
+        return false;
     }
 }
 
@@ -108,8 +148,8 @@ fn doSync(
     try ensureArchive(cache, arena, io);
 }
 
-fn showHelp() void {
-    log.info("{s}\n", .{help_text});
+fn showHelp(io: std.Io) !void {
+    try std.Io.File.stdout().writeStreamingAll(io, help_text);
 }
 
 fn getGitignoreFromArchive(
